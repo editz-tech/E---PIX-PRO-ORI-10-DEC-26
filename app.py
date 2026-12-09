@@ -1355,6 +1355,7 @@ class MainWindow(QMainWindow):
         self.elapsed_timer.stop()
         if self.clear_when_stopped:
             self.start.setEnabled(True)
+            self.white_bg_button.setEnabled(True)
             self.pause_button.setEnabled(False)
             self.pause_button.setText("Ⅱ  PAUSE")
             self.stop_button.setEnabled(False)
@@ -1389,6 +1390,7 @@ class MainWindow(QMainWindow):
         self.elapsed_timer.stop()
         if self.clear_when_stopped:
             self.start.setEnabled(True)
+            self.white_bg_button.setEnabled(True)
             self.pause_button.setEnabled(False)
             self.pause_button.setText("Ⅱ  PAUSE")
             self.stop_button.setEnabled(False)
