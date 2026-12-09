@@ -913,6 +913,14 @@ class MainWindow(QMainWindow):
         self.start.setMinimumHeight(52)
         self.start.clicked.connect(self.start_processing)
         progress_layout.addWidget(self.start)
+        self.stop_button = QPushButton("■  STOP")
+        self.stop_button.setMinimumHeight(48)
+        self.stop_button.setEnabled(False)
+        self.stop_button.setToolTip(
+            "Stop the batch after the photo currently being processed finishes safely."
+        )
+        self.stop_button.clicked.connect(self.stop_processing)
+        progress_layout.addWidget(self.stop_button)
         self.pause_button = QPushButton("Ⅱ  PAUSE")
         self.pause_button.setMinimumHeight(48)
         self.pause_button.setEnabled(False)
@@ -1099,6 +1107,7 @@ class MainWindow(QMainWindow):
         self.start.setEnabled(True)
         self.pause_button.setEnabled(False)
         self.pause_button.setText("Ⅱ  PAUSE")
+        self.stop_button.setEnabled(False)
         self.is_paused = False
         self.clear_when_stopped = False
 
@@ -1109,6 +1118,7 @@ class MainWindow(QMainWindow):
             self.cancel_event.set()
             self.pause_event.set()
             self.pause_button.setEnabled(False)
+            self.stop_button.setEnabled(False)
             self.start.setEnabled(False)
             self.status.setText("Stopping process and clearing dashboard…")
             self.set_files([])
@@ -1143,6 +1153,7 @@ class MainWindow(QMainWindow):
         self.selection_summary.setText("0 PHOTOS SELECTED")
         self.pause_button.setEnabled(False)
         self.pause_button.setText("Ⅱ  PAUSE")
+        self.stop_button.setEnabled(False)
         self.is_paused = False
         self.clear_when_stopped = False
 
@@ -1209,6 +1220,21 @@ class MainWindow(QMainWindow):
             self.status.setText("Paused — press Resume to continue")
             self.elapsed_timer.stop()
 
+    def stop_processing(self):
+        """Request a safe batch stop without interrupting the photo in flight."""
+        if (self.thread is None or not self.thread.isRunning()
+                or self.cancel_event is None):
+            return
+        self.cancel_event.set()
+        # Release a paused worker so it can observe the cancellation request.
+        if self.pause_event is not None:
+            self.pause_event.set()
+        self.is_paused = False
+        self.stop_button.setEnabled(False)
+        self.pause_button.setEnabled(False)
+        self.pause_button.setText("Ⅱ  PAUSE")
+        self.status.setText("Stopping after the current photo finishes safely…")
+
     def start_processing(self):
         if not self.files:
             QMessageBox.warning(self, "No photos", "Choose one or more photos first.")
@@ -1222,6 +1248,7 @@ class MainWindow(QMainWindow):
         self.clear_when_stopped = False
         self.pause_button.setEnabled(True)
         self.pause_button.setText("Ⅱ  PAUSE")
+        self.stop_button.setEnabled(True)
         self.progress.setMaximum(100)
         self.progress.setValue(0)
         self.progress_percent.setText("0%")
@@ -1279,6 +1306,7 @@ class MainWindow(QMainWindow):
             self.start.setEnabled(True)
             self.pause_button.setEnabled(False)
             self.pause_button.setText("Ⅱ  PAUSE")
+            self.stop_button.setEnabled(False)
             self.status.setText("Ready to process")
             self.progress.setValue(0)
             self.progress_percent.setText("0%")
@@ -1293,7 +1321,13 @@ class MainWindow(QMainWindow):
         self.start.setEnabled(True)
         self.pause_button.setEnabled(False)
         self.pause_button.setText("Ⅱ  PAUSE")
+        self.stop_button.setEnabled(False)
         self.is_paused = False
+        if self.cancel_event is not None and self.cancel_event.is_set():
+            self.status.setText(f"Stopped • {ok} successful • {errors} failed")
+            self.log.append(f"Stopped by user: {ok} photos saved, {errors} failed.")
+            self.batch_label.setText(f"Stopped: {ok} photos • Failed: {errors}")
+            return
         self.status.setText(f"Finished • {ok} successful • {errors} failed")
         self.log.append(f"Finished: {ok} successful, {errors} failed.")
         self.batch_label.setText(f"Completed: {ok} photos • Failed: {errors}")
@@ -1305,6 +1339,7 @@ class MainWindow(QMainWindow):
             self.start.setEnabled(True)
             self.pause_button.setEnabled(False)
             self.pause_button.setText("Ⅱ  PAUSE")
+            self.stop_button.setEnabled(False)
             self.clear_when_stopped = False
             self.processing_started = None
             self.status.setText("Ready to process")
@@ -1314,6 +1349,7 @@ class MainWindow(QMainWindow):
         self.start.setEnabled(True)
         self.pause_button.setEnabled(False)
         self.pause_button.setText("Ⅱ  PAUSE")
+        self.stop_button.setEnabled(False)
         self.status.setText("Processing could not start.")
         self.log.append(message)
         QMessageBox.critical(
