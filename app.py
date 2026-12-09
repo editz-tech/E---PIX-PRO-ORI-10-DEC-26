@@ -389,18 +389,45 @@ def process_photo(source, destination, session, face_analyzer, adjustments=None)
     review = " • REVIEW: shoulder line may still be uneven" if shoulder_angle is None or abs(shoulder_angle) > 2.0 else ""
     return f"face roll corrected {roll:.1f}°; shoulder line {shoulder_status}{review}"
 
+def process_white_background_photo(source, destination, session):
+    """Replace only the background with pure white; preserve original framing and subject."""
+    with Image.open(source) as opened:
+        source_dpi = opened.info.get("dpi", DPI)
+        original = ImageOps.exif_transpose(opened).convert("RGBA")
+    cutout = session.remove_background(original)
+    white_canvas = Image.new("RGBA", original.size, (255, 255, 255, 255))
+    white_canvas.alpha_composite(cutout)
+    result = white_canvas.convert("RGB")
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    suffix = destination.suffix.lower()
+    if suffix in (".jpg", ".jpeg"):
+        result.save(destination, "JPEG", quality=96, dpi=source_dpi, optimize=False)
+    elif suffix == ".png":
+        result.save(destination, "PNG", dpi=source_dpi, optimize=False, compress_level=3)
+    elif suffix in (".tif", ".tiff"):
+        result.save(destination, "TIFF", dpi=source_dpi, compression="tiff_lzw")
+    elif suffix == ".bmp":
+        result.save(destination, "BMP", dpi=source_dpi)
+    elif suffix == ".webp":
+        result.save(destination, "WEBP", quality=96, method=4)
+    else:
+        raise ValueError(f"Unsupported output format: {suffix}")
+    return "background changed to pure white only"
+
+
 class Worker(QObject):
     progress = Signal(int, int, str)
     done = Signal(int, int)
     failed = Signal(str)
-    def __init__(self, files, output, adjustments=None, pause_event=None, cancel_event=None):
+    def __init__(self, files, output, adjustments=None, pause_event=None, cancel_event=None, mode="passport"):
         super().__init__()
         self.files, self.output = files, output
         self.adjustments = dict(adjustments or {})
+        self.mode = mode
         self.pause_event = pause_event or threading.Event()
         self.pause_event.set()
         self.cancel_event = cancel_event or threading.Event()
-    def run(self):
+    def run():
         try:
             model_dir = resource_path("models")
             os.environ["U2NET_HOME"] = str(model_dir)
@@ -409,7 +436,7 @@ class Worker(QObject):
                 raise RuntimeError("Offline AI model missing. Reinstall the application.")
             self.progress.emit(0, 100, "Loading offline portrait AI models…")
             session = U2NetSession(model)
-            face_analyzer = FaceAnalyzer()
+            face_analyzer = FaceAnalyzer() if self.mode == "passport" else None
             ok = errors = 0
             total_photos = max(1, len(self.files))
             for i, src in enumerate(self.files, 1):
@@ -427,9 +454,12 @@ class Worker(QObject):
                     )
                     target = output_path_for(src, self.output)
 
-                    framing = process_photo(
-                        src, target, session, face_analyzer, self.adjustments
-                    )
+                    if self.mode == "white_bg":
+                        framing = process_white_background_photo(src, target, session)
+                    else:
+                        framing = process_photo(
+                            src, target, session, face_analyzer, self.adjustments
+                        )
                     ok += 1
                     self.progress.emit(
                         int((i / total_photos) * 100), 100,
@@ -441,6 +471,8 @@ class Worker(QObject):
                         int((i / total_photos) * 100), 100,
                         f"FAILED: {src.name}: {exc}"
                     )
+            if face_analyzer is not None:
+                face_analyzer.close()
             self.done.emit(ok, errors)
         except Exception:
             self.failed.emit(traceback.format_exc())
@@ -865,6 +897,19 @@ class MainWindow(QMainWindow):
         self.preserve.setChecked(True)
         self.preserve.setEnabled(False)
         actions_grid.addWidget(self.preserve, 2, 1, alignment=Qt.AlignLeft)
+        self.stop_button = QPushButton("■  STOP")
+        self.stop_button.setMinimumHeight(48)
+        self.stop_button.setEnabled(False)
+        self.stop_button.setToolTip(
+            "Stop the batch after the photo currently being processed finishes safely."
+        )
+        self.stop_button.clicked.connect(self.stop_processing)
+        actions_layout.addWidget(self.stop_button)
+        self.pause_button = QPushButton("Ⅱ  PAUSE")
+        self.pause_button.setMinimumHeight(48)
+        self.pause_button.setEnabled(False)
+        self.pause_button.clicked.connect(self.toggle_pause)
+        actions_layout.addWidget(self.pause_button)
         clear_button = QPushButton("CLEAR DASHBOARD")
         clear_button.clicked.connect(self.clear_dashboard)
         clear_button.setMinimumHeight(52)
@@ -913,19 +958,13 @@ class MainWindow(QMainWindow):
         self.start.setMinimumHeight(52)
         self.start.clicked.connect(self.start_processing)
         progress_layout.addWidget(self.start)
-        self.stop_button = QPushButton("■  STOP")
-        self.stop_button.setMinimumHeight(48)
-        self.stop_button.setEnabled(False)
-        self.stop_button.setToolTip(
-            "Stop the batch after the photo currently being processed finishes safely."
+        self.white_bg_button = QPushButton("WHITE BG")
+        self.white_bg_button.setMinimumHeight(48)
+        self.white_bg_button.setToolTip(
+            "Change only the photo background to pure white; keep original framing and appearance."
         )
-        self.stop_button.clicked.connect(self.stop_processing)
-        progress_layout.addWidget(self.stop_button)
-        self.pause_button = QPushButton("Ⅱ  PAUSE")
-        self.pause_button.setMinimumHeight(48)
-        self.pause_button.setEnabled(False)
-        self.pause_button.clicked.connect(self.toggle_pause)
-        progress_layout.addWidget(self.pause_button)
+        self.white_bg_button.clicked.connect(self.start_white_bg_processing)
+        progress_layout.addWidget(self.white_bg_button)
         content.addWidget(progress_card, 3)
         page.addLayout(content, 1)
 
@@ -1105,6 +1144,7 @@ class MainWindow(QMainWindow):
         self.batch_label.setText("Total: 0 photos")
         self.selection_summary.setText("0 PHOTOS SELECTED")
         self.start.setEnabled(True)
+        self.white_bg_button.setEnabled(True)
         self.pause_button.setEnabled(False)
         self.pause_button.setText("Ⅱ  PAUSE")
         self.stop_button.setEnabled(False)
@@ -1236,10 +1276,17 @@ class MainWindow(QMainWindow):
         self.status.setText("Stopping after the current photo finishes safely…")
 
     def start_processing(self):
+        self._start_processing("passport")
+
+    def start_white_bg_processing(self):
+        self._start_processing("white_bg")
+
+    def _start_processing(self, mode="passport"):
         if not self.files:
             QMessageBox.warning(self, "No photos", "Choose one or more photos first.")
             return
         self.start.setEnabled(False)
+        self.white_bg_button.setEnabled(False)
         self.processing_active = True
         self.pause_event = threading.Event()
         self.pause_event.set()
@@ -1256,11 +1303,15 @@ class MainWindow(QMainWindow):
         self.processing_started = time.perf_counter()
         self.elapsed_label.setText("00:00:00")
         self.elapsed_timer.start()
-        self.status.setText("Starting portrait processing…")
+        self.status.setText(
+            "Starting white-background processing…" if mode == "white_bg"
+            else "Starting portrait processing…"
+        )
         self.thread = QThread()
         self.worker = Worker(
             self.files, Path(self.output.text()).expanduser(),
-            self.adjustments_dialog.values(), self.pause_event, self.cancel_event
+            self.adjustments_dialog.values(), self.pause_event, self.cancel_event,
+            mode=mode
         )
         self.worker.moveToThread(self.thread)
         self.thread.started.connect(self.worker.run)
@@ -1319,6 +1370,7 @@ class MainWindow(QMainWindow):
             return
         self.update_elapsed_time()
         self.start.setEnabled(True)
+        self.white_bg_button.setEnabled(True)
         self.pause_button.setEnabled(False)
         self.pause_button.setText("Ⅱ  PAUSE")
         self.stop_button.setEnabled(False)
@@ -1347,6 +1399,7 @@ class MainWindow(QMainWindow):
             return
         self.update_elapsed_time()
         self.start.setEnabled(True)
+        self.white_bg_button.setEnabled(True)
         self.pause_button.setEnabled(False)
         self.pause_button.setText("Ⅱ  PAUSE")
         self.stop_button.setEnabled(False)
