@@ -479,7 +479,7 @@ class Worker(QObject):
 
 
 class AdjustmentDialog(QDialog):
-    """Windows-style smooth photo controls with four persistent adjustment presets."""
+    """Borderless transparent photo adjustment controls."""
     adjustmentsChanged = Signal()
     CONTROL_SPECS = (
         ("brightness", "☼", "Brightness"), ("exposure", "◉", "Exposure"),
@@ -586,49 +586,6 @@ class AdjustmentDialog(QDialog):
             slider.blockSignals(False)
             self.value_labels[key].setText(str(slider.value()))
         self.adjustmentsChanged.emit()
-
-    def _preset_key(self, slot):
-        return f"photo_adjustment_presets/slot_{slot + 1}"
-
-    def _read_preset(self, slot):
-        if self.settings is None:
-            return None
-        raw = self.settings.value(self._preset_key(slot), "")
-        if not raw:
-            return None
-        try:
-            values = json.loads(str(raw))
-            if not isinstance(values, dict):
-                return None
-            return {key: int(values.get(key, 0)) for key, _glyph, _caption in self.CONTROL_SPECS}
-        except (TypeError, ValueError, json.JSONDecodeError):
-            return None
-
-    def refresh_preset_labels(self):
-        for slot, button in enumerate(self.preset_buttons):
-            saved = self._read_preset(slot)
-            button.setText(f"Preset {slot + 1}" + ("  ✓" if saved is not None else ""))
-            button.setToolTip("Click to apply saved settings. Open the arrow menu to save or clear this slot.")
-
-    def save_preset(self, slot):
-        if self.settings is not None:
-            self.settings.setValue(self._preset_key(slot), json.dumps(self.values()))
-            self.settings.sync()
-            self.refresh_preset_labels()
-
-    def clear_preset(self, slot):
-        if self.settings is not None:
-            self.settings.remove(self._preset_key(slot))
-            self.settings.sync()
-            self.refresh_preset_labels()
-
-    def apply_preset(self, slot):
-        values = self._read_preset(slot)
-        if values is None:
-            QMessageBox.information(self, "Empty preset",
-                "Adjust the photo, then use this preset's arrow menu to save the settings.")
-            return
-        self.set_values(values)
 
     def reset_values(self):
         self.set_values({key: 0 for key, _glyph, _caption in self.CONTROL_SPECS})
