@@ -717,8 +717,8 @@ class MainWindow(QMainWindow):
                     self.setWindowIcon(QIcon(icon_pixmap))
             except Exception as icon_error:
                 print(f"Warning: E-PIX application icon could not be loaded: {icon_error}")
-        self.resize(1600, 900)
-        self.setMinimumSize(1180, 720)
+        self.resize(1100, 760)
+        self.setMinimumSize(980, 640)
         self.files = []
         self.settings = QSettings("EPIX", "E-PIX PRO")
         self.processing_started = None
