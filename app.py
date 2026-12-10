@@ -427,7 +427,7 @@ class Worker(QObject):
         self.pause_event = pause_event or threading.Event()
         self.pause_event.set()
         self.cancel_event = cancel_event or threading.Event()
-    def run():
+    def run(self):
         try:
             model_dir = resource_path("models")
             os.environ["U2NET_HOME"] = str(model_dir)
