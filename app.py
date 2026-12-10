@@ -492,47 +492,22 @@ class AdjustmentDialog(QDialog):
         super().__init__(parent)
         self.setWindowTitle("Photo Adjustments")
         self.setModal(False)
-        self.setMinimumSize(430, 700)
-        self.resize(455, 780)
+        self.setAttribute(Qt.WA_TranslucentBackground, True)
+        self.setMinimumSize(430, 620)
+        self.resize(455, 700)
         self.settings = settings
         self.controls = {}
         self.value_labels = {}
-        self.preset_buttons = []
         outer = QVBoxLayout(self)
         outer.setContentsMargins(18, 14, 18, 16)
         outer.setSpacing(10)
 
-        preset_title = QLabel("MY PRESETS")
-        preset_title.setObjectName("adjustSection")
-        outer.addWidget(preset_title)
-        preset_grid = QGridLayout()
-        preset_grid.setContentsMargins(0, 0, 0, 8)
-        preset_grid.setHorizontalSpacing(8)
-        preset_grid.setVerticalSpacing(8)
-        for slot in range(4):
-            preset = QToolButton()
-            preset.setText(f"Preset {slot + 1}")
-            preset.setObjectName("adjustPreset")
-            preset.setToolButtonStyle(Qt.ToolButtonTextOnly)
-            preset.setPopupMode(QToolButton.ToolButtonPopupMode.MenuButtonPopup)
-            preset.setMinimumHeight(42)
-            preset.setCursor(Qt.PointingHandCursor)
-            preset.setToolTip("Click to apply. Use the arrow to save or clear this preset.")
-            menu = QMenu(preset)
-            save_action = menu.addAction("Save current adjustments")
-            save_action.triggered.connect(lambda _checked=False, index=slot: self.save_preset(index))
-            clear_action = menu.addAction("Clear preset")
-            clear_action.triggered.connect(lambda _checked=False, index=slot: self.clear_preset(index))
-            preset.setMenu(menu)
-            preset.clicked.connect(lambda _checked=False, index=slot: self.apply_preset(index))
-            self.preset_buttons.append(preset)
-            preset_grid.addWidget(preset, slot // 2, slot % 2)
-        outer.addLayout(preset_grid)
-
         scroll = QScrollArea()
         scroll.setWidgetResizable(True)
         scroll.setFrameShape(QFrame.NoFrame)
+        scroll.setStyleSheet("QScrollArea { background: transparent; border: 0; } QScrollArea > QWidget > QWidget { background: transparent; }")
         body = QWidget()
+        body.setAttribute(Qt.WA_TranslucentBackground, True)
         layout = QVBoxLayout(body)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(13)
@@ -578,7 +553,9 @@ class AdjustmentDialog(QDialog):
         buttons.addWidget(done)
         outer.addLayout(buttons)
         self.setStyleSheet("""
-            QDialog { background:#242424; color:#f1f1f1; font-family:"Segoe UI"; }
+            QDialog { background:transparent; border:0; color:#f1f1f1; font-family:"Segoe UI"; }
+            QWidget { background:transparent; }
+            QScrollArea, QScrollArea QWidget { background:transparent; border:0; }
             QLabel { color:#f1f1f1; font-size:11pt; }
             QLabel#adjustSection { font-size:11pt; font-weight:800; padding:5px 0; letter-spacing:0.6px; }
             QLabel#adjustName, QLabel#adjustValue { font-size:10pt; }
@@ -591,15 +568,6 @@ class AdjustmentDialog(QDialog):
                 width:16px; height:16px; margin:-7px 0; border-radius:9px;
             }
             QSlider#photoAdjustmentSlider::handle:horizontal:hover { background:#ffffff; border:3px solid #42c5ff; }
-            QToolButton#adjustPreset {
-                background:#343434; color:#f5f5f5; border:1px solid #666666;
-                border-radius:8px; padding:8px 10px; font-size:10pt; font-weight:700;
-            }
-            QToolButton#adjustPreset:hover { background:#414141; border-color:#42aee8; }
-            QToolButton#adjustPreset::menu-button { border-left:1px solid #666666; width:24px; }
-            QMenu { background:#303030; color:#f5f5f5; border:1px solid #666666; }
-            QMenu::item { padding:7px 22px; }
-            QMenu::item:selected { background:#42657a; }
             QPushButton {
                 background:#303030; color:#f5f5f5; border:1px solid #555555;
                 border-radius:9px; padding:9px 18px; min-width:75px;
@@ -607,7 +575,6 @@ class AdjustmentDialog(QDialog):
             QPushButton:hover { background:#3a3a3a; border-color:#777777; }
             QPushButton#adjustDone { background:#343434; border-color:#777777; font-weight:700; }
         """)
-        self.refresh_preset_labels()
 
     def values(self):
         return {key: slider.value() for key, slider in self.controls.items()}
